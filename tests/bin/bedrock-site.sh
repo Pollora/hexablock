@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds a Bedrock site that installs the plugin with Composer, as a Bedrock project does: the plugin in
 # web/app/plugins/hexablock/ (composer/installers), its dependencies in the site's vendor/, WordPress in web/wp/ and the
-# content directory moved to web/app/. Then installs WordPress and activates the plugin.
+# content directory moved to web/app/. Then installs WordPress, activates the plugin, and installs and activates the test
+# theme of tests/Fixtures/theme (hexablock-test-theme), which the integration suite expects.
 #
 #   tests/bin/bedrock-site.sh <site> <plugin> [wordpress version]
 #
@@ -10,6 +11,7 @@
 # composer and wp (WP-CLI).
 set -eu
 
+root=$(cd "$(dirname "$0")/../.." && pwd)
 site=${1:?usage: bedrock-site.sh <site> <plugin> [wordpress version]}
 plugin=$(cd "${2:?usage: bedrock-site.sh <site> <plugin> [wordpress version]}" && pwd)
 version=${3:-latest}
@@ -90,3 +92,5 @@ PHP
 wp core download --path="$site/web/wp" --version="$version" --force
 wp core install --path="$site/web/wp" --url=http://localhost --title=Bedrock --admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email
 wp plugin activate hexablock --path="$site/web/wp"
+cp -R "$root/tests/Fixtures/theme" "$site/web/app/themes/hexablock-test-theme"
+wp theme activate hexablock-test-theme --path="$site/web/wp"

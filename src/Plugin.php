@@ -7,12 +7,16 @@ namespace Pollora\HexaBlock\Plugin;
 /**
  * Starts the plugin, once per request, whatever the number of times its main file is included.
  *
- * Everything happens on `init`, after the plugins and the theme have loaded, so that a theme can configure the engine
- * (its filters, its override directories) before the engine starts:
+ * When the main file loads, the core's merge of block metadata is hooked at once ({@see Engine::mergeMetadata()}): it
+ * must be in place before any block is registered. The rest happens on `init`, after the plugins and the theme have
+ * loaded, the hook WordPress registers blocks on:
  *
  * 1. hexablock-core starts listening ({@see Engine::listen()});
  * 2. the shared editor script is registered ({@see EditorScript});
  * 3. the blocks of the collection are registered ({@see Blocks}).
+ *
+ * A theme overrides a block with files of its own (`{theme}/hexablock/{block}/`) or with the `pollora/hexablock/*`
+ * filters of the core; it cannot configure the engine itself (override directories, view engines).
  */
 final class Plugin
 {
@@ -31,8 +35,9 @@ final class Plugin
     ) {}
 
     /**
-     * Starts the plugin from its main file, on `init`, or at once when `init` has already run (a loader that includes
-     * the main file late). A second call (the main file included again) changes nothing.
+     * Starts the plugin from its main file: hooks the merge of block metadata at once, then starts the rest on `init`,
+     * or at once when `init` has already run (a loader that includes the main file late). A second call (the main file
+     * included again) changes nothing.
      */
     public static function boot(string $file): self
     {
@@ -41,6 +46,7 @@ final class Plugin
         }
 
         self::$instance = new self($file, new Engine);
+        self::$instance->engine->mergeMetadata();
 
         if (did_action(self::HOOK) > 0) {
             self::$instance->start();

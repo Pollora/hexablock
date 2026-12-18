@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Pollora\HexaBlock\Core\Infrastructure\Editor\BlockEditor;
 use Pollora\HexaBlock\Core\Infrastructure\Editor\RestBlockPreview;
+use Pollora\HexaBlock\Core\Infrastructure\WordPress\BlockMetadataHooks;
 use Pollora\HexaBlock\Plugin\Plugin;
 
 it('is active and started by WordPress itself, without an error', function (): void {
@@ -11,6 +12,7 @@ it('is active and started by WordPress itself, without an error', function (): v
         ->and(Plugin::instance())->toBeInstanceOf(Plugin::class)
         ->and(realpath(Plugin::instance()->file()))->toBe(realpath(hexablockPluginFile()))
         ->and(Plugin::instance()->engine()->isListening())->toBeTrue()
+        ->and(Plugin::instance()->engine()->isMergingMetadata())->toBeTrue()
         ->and(class_exists(BlockEditor::class))->toBeTrue();
 
     $errors = array_values(array_filter($GLOBALS['hexablock_boot_errors'], static function (string $error): bool {
@@ -57,7 +59,8 @@ it('changes nothing when its main file is included again', function (): void {
         ->and($watched['output'])->toBe('')
         ->and(Plugin::instance())->toBe($before)
         ->and(callbacksOf('init', Plugin::class, 'start'))->toHaveCount(1)
-        ->and(callbacksOf('rest_request_before_callbacks', RestBlockPreview::class))->toHaveCount(1);
+        ->and(callbacksOf('rest_request_before_callbacks', RestBlockPreview::class))->toHaveCount(1)
+        ->and(callbacksOf('block_type_metadata', BlockMetadataHooks::class))->toHaveCount(1);
 });
 
 it('activates without output, error or notice', function (): void {

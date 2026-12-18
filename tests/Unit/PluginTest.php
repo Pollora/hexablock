@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Brain\Monkey\Actions;
+use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
 use Pollora\HexaBlock\Plugin\Plugin;
 use Pollora\HexaBlock\Plugin\Tests\Unit\Support\TemporaryDirectory;
@@ -26,6 +27,17 @@ it('starts on init, once, even when its main file is included twice', function (
         ->and(Plugin::instance())->toBe($first)
         ->and($first->file())->toBe('/plugins/hexablock/hexablock.php')
         ->and($first->directory())->toBe('/plugins/hexablock');
+});
+
+it('hooks the merge of block metadata as soon as it boots, before init, once', function (): void {
+    Functions\when('did_action')->justReturn(0);
+    Filters\expectAdded('block_type_metadata')->once();
+
+    $plugin = Plugin::boot('/plugins/hexablock/hexablock.php');
+    Plugin::boot('/plugins/hexablock/hexablock.php');
+
+    expect($plugin->engine()->isMergingMetadata())->toBeTrue()
+        ->and($plugin->engine()->isListening())->toBeFalse();
 });
 
 it('is not running before it boots', function (): void {

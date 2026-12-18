@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Brain\Monkey\Actions;
 use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
+use Pollora\HexaBlock\Core\Blocks as CoreBlocks;
 use Pollora\HexaBlock\Core\Domain\Exceptions\InvalidOverridableBlockException;
 use Pollora\HexaBlock\Core\Infrastructure\Editor\RenderCallback;
 use Pollora\HexaBlock\Plugin\Engine;
@@ -24,6 +25,29 @@ it('starts the core once, however many times it is asked to', function (): void 
     $engine->listen();
 
     expect($engine->isListening())->toBeTrue();
+});
+
+it('hooks the merge of block metadata into WordPress once, without starting the editor', function (): void {
+    Filters\expectAdded('block_type_metadata')->once()->with(Mockery::type('array'), 9);
+    Filters\expectAdded('rest_request_before_callbacks')->never();
+
+    $engine = new Engine;
+    expect($engine->isMergingMetadata())->toBeFalse();
+
+    $engine->mergeMetadata();
+    $engine->mergeMetadata();
+
+    expect($engine->isMergingMetadata())->toBeTrue()
+        ->and($engine->isListening())->toBeFalse();
+});
+
+it('keeps the metadata hooks a theme or another plugin booted first', function (): void {
+    $booted = CoreBlocks::boot();
+    Filters\expectAdded('block_type_metadata')->never();
+
+    (new Engine)->mergeMetadata();
+
+    expect(CoreBlocks::boot())->toBe($booted);
 });
 
 it('depends on the editor runtime of the core by its handle', function (): void {

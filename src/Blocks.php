@@ -10,8 +10,8 @@ use WP_Block_Type_Registry;
 /**
  * The blocks of the collection: each folder of resources/views/blocks/ that holds a block.json.
  *
- * A stopgap until hexablock-core registers blocks itself (Pollora/hexablock-core#8, or the entry point of
- * Pollora/hexablock-core#43): it only finds the folders and hands each one to the engine.
+ * A stopgap until hexablock-core registers blocks itself (Pollora/hexablock-core#8, or the core's single entry point,
+ * follow-up of Pollora/hexablock-core#30): it only finds the folders and hands each one to the engine.
  */
 final readonly class Blocks
 {

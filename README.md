@@ -61,11 +61,20 @@ If the dependencies are missing (neither the plugin's `vendor/` nor a site autol
 
 ## What the plugin does
 
-On `init` (after the plugins and the theme have loaded, so a theme can configure the engine first), or at once when its main file is loaded after `init` (a late loader); once per request even if its main file is included twice:
+As soon as its main file loads, before `init`, it hooks the merge of block metadata of hexablock-core (`Blocks::boot()`): a partial `block.json` of the override chain, such as `{theme}/hexablock/{block}/block.json`, is merged into the block's own when the block is registered. Then, on `init` (after the plugins and the theme have loaded), or at once when its main file is loaded after `init` (a late loader, whose blocks get the merge too); once per request even if its main file is included twice:
 
 1. it starts hexablock-core (`BlockEditor::listen()`): the editor preview of server-rendered blocks and the core's editor runtime, the script handle `hexablock-block-editor`;
 2. it registers the editor script of the whole collection, handle **`hexablock-editor`**, from `build/editor/manifest.json`. It depends on `hexablock-block-editor` and on the WordPress scripts the build uses (`editor.deps.json`); React and `@wordpress/*` are WordPress's own, never bundled. Without a build, or when the manifest names a file the build does not hold (a partial deployment), nothing is registered and users who can activate plugins see a notice;
 3. it registers each block of `resources/views/blocks/`, in the order of their folder names, with the core's render callback: the block's view is found through the core's override chain, on the page and in the editor's preview. A block whose name another plugin registered first is left to that plugin. Skipped, with a warning under `WP_DEBUG`: a `block.json` without a valid name, a block whose `editorScript` is not `"hexablock-editor"`, a block with an `index.js` (see below).
+
+**What a theme overrides, without code.** A theme puts files in `hexablock/{block}/`, where `{block}` is the block's name without `hexablock/` (`hexablock/card` → `{theme}/hexablock/card/`), and the plugin uses them with nothing to call:
+
+- a partial `block.json`, merged into the block's (for example a keyword, or another default value for an attribute): the registered block, the editor and the page all see the result;
+- a `render.php` that replaces the block's view, on the page and in the editor's preview.
+
+A theme or a plugin can also swap a view with the `pollora/hexablock/view` filter of the core, even when the callback is added after the blocks are registered. The override chain and its rules are those of [hexablock-core](https://github.com/Pollora/hexablock-core#readme). A theme **cannot configure the engine** itself: the plugin starts the core with its default override chain and view engine (`render.php`), so there is no override directory of its own and no other view engine for now.
+
+**Limits, until the single entry point of hexablock-core** (follow-up of [Pollora/hexablock-core#30](https://github.com/Pollora/hexablock-core/issues/30)). The plugin does not wire yet the core's overrides of block styles and scripts (`style.css`, `editor.css`, `view.js` in `{theme}/hexablock/{block}/`) nor the `theme.json` defaults of the blocks: a theme's files of that kind are not used. They come with that entry point, which replaces the separate calls the plugin makes to the core today.
 
 **Another plugin that embeds hexablock-core.** Only an **identical** copy of hexablock-core can coexist with the plugin's today: the editor runtime stays registered once and each block renders once. With a **different version** of the core in another plugin, PHP loads each class from whichever copy asks for it first, so the two versions' classes mix and can fail (a method one version has and the other lacks). Choosing a single engine among several copies is the core's job ([Pollora/hexablock-core#43](https://github.com/Pollora/hexablock-core/issues/43)); the zip of [#8](https://github.com/Pollora/hexablock/issues/8), with prefixed dependencies, keeps the plugin's copy apart.
 
@@ -141,10 +150,12 @@ The integration suite runs against a WordPress where the plugin is installed and
 tests/bin/fixture-plugin.sh /tmp/hexablock --with-vendor     # the plugin, built with the test blocks of tests/Fixtures/blocks
 ln -s /tmp/hexablock /path/to/wordpress/wp-content/plugins/hexablock
 wp plugin activate hexablock --path=/path/to/wordpress
+cp -R tests/Fixtures/theme /path/to/wordpress/wp-content/themes/hexablock-test-theme   # a theme that overrides test blocks
+wp theme activate hexablock-test-theme --path=/path/to/wordpress
 WP_PATH=/path/to/wordpress HEXABLOCK_LAYOUT=symlink composer test:integration
 ```
 
-`tests/bin/bedrock-site.sh` builds a Bedrock site that requires the plugin with Composer (`HEXABLOCK_LAYOUT=bedrock`). The test blocks live in `tests/` only and never ship.
+`tests/bin/bedrock-site.sh` builds a Bedrock site that requires the plugin with Composer, with the test theme active (`HEXABLOCK_LAYOUT=bedrock`). A few tests load WordPress again in a PHP process of their own (the main file loaded after `init`, a block name taken by another plugin). The test blocks and the test theme live in `tests/` only and never ship.
 
 The repository follows the [Pollora harness](https://github.com/Pollora/harness), profile `wp-plugin`: `AGENTS.md` lists the rules it checks. CI runs them in `.github/workflows/harness.yml`; `.github/workflows/wordpress.yml` builds the editor script and runs the integration suite on every supported WordPress and PHP version, through a symbolic link and in a Bedrock site, with and without `WP_DEBUG`.
 

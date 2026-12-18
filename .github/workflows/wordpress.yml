@@ -6,7 +6,8 @@ name: WordPress matrix
 # - "Build": the editor script, built with Vite (npm run build), and the tests of the bundle (npm run test:js);
 # - "Old PHP": the main file on a PHP older than 8.3 shows a notice and loads nothing;
 # - "WordPress x / PHP y": a copy of the plugin with the test blocks of tests/Fixtures/blocks, built, linked into the
-#   plugins folder of a real WordPress (a symbolic link), activated with WP-CLI, then the integration suite;
+#   plugins folder of a real WordPress (a symbolic link), activated with WP-CLI, with the test theme of
+#   tests/Fixtures/theme active, then the integration suite;
 # - "Bedrock": the same copy installed by Composer in a Bedrock site (web/wp, web/app/plugins, the site's vendor/).
 #
 # WP_DEBUG is on, except in the jobs marked "debug off": the suite must pass both ways. Add a release here when
@@ -220,6 +221,13 @@ jobs:
           if echo "$output" | grep -Ei 'warning|notice|deprecated|fatal' | grep -iq 'hexablock'; then echo "::error::Activation printed an error"; exit 1; fi
           echo "$output" | grep -q "Plugin 'hexablock' activated"
           if [ -f "$log" ] && grep -i 'hexablock' "$log"; then echo "::error::Activation logged an error of the plugin"; exit 1; fi
+
+      # A classic theme that overrides blocks of the plugin with files of its own, and calls nothing of the plugin.
+      - name: Install and activate the test theme
+        run: |
+          set -euo pipefail
+          cp -R tests/Fixtures/theme "$WP_PATH/wp-content/themes/hexablock-test-theme"
+          wp theme activate hexablock-test-theme --path="$WP_PATH"
 
       - name: Run the integration suite
         env:
