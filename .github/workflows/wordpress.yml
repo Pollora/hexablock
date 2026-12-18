@@ -1,0 +1,307 @@
+name: WordPress matrix
+
+# The plugin as a site installs it, on every WordPress release and PHP version HexaBlock supports:
+#
+# - "Workflows": actionlint and shellcheck on these workflows;
+# - "Build": the editor script, built with Vite (npm run build), and the tests of the bundle (npm run test:js);
+# - "Old PHP": the main file on a PHP older than 8.3 shows a notice and loads nothing;
+# - "WordPress x / PHP y": a copy of the plugin with the test blocks of tests/Fixtures/blocks, built, linked into the
+#   plugins folder of a real WordPress (a symbolic link), activated with WP-CLI, then the integration suite;
+# - "Bedrock": the same copy installed by Composer in a Bedrock site (web/wp, web/app/plugins, the site's vendor/).
+#
+# WP_DEBUG is on, except in the jobs marked "debug off": the suite must pass both ways. Add a release here when
+# WordPress ships one, drop one when the minimum (Requires at least, in hexablock.php) moves.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '43 3 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: wordpress-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  WP_CLI_VERSION: '2.12.0'
+  WP_CLI_SHA512: be928f6b8ca1e8dfb9d2f4b75a13aa4aee0896f8a9a0a1c45cd5d2c98605e6172e6d014dda2e27f88c98befc16c040cbb2bd1bfa121510ea5cdf5f6a30fe8832
+
+jobs:
+  # actionlint checks the workflows, and runs shellcheck on every `run:` block: a script that cannot parse (an unclosed
+  # quote) fails here instead of in every job of the matrix. Locally: docker run --rm -v "$PWD:/repo" -w /repo
+  # rhysd/actionlint:1.7.12
+  workflows:
+    name: Workflows (actionlint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the workflows and their scripts
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -no-color # 1.7.12
+
+  build:
+    name: Build (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22', '24']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Build the editor script
+        run: |
+          set -euo pipefail
+          npm run build
+          node -e '
+            const manifest = require("./build/editor/manifest.json");
+            const entry = manifest["resources/js/editor.js"];
+            if (!entry || !require("node:fs").existsSync("build/editor/" + entry.file)) {
+              console.error("build/editor/manifest.json does not name the editor script the plugin loads");
+              process.exit(1);
+            }
+            console.log("Editor script:", "build/editor/" + entry.file);
+          '
+
+      - name: Test the bundle
+        run: npm run test:js
+
+  old-php:
+    name: Old PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # 7.2: the oldest PHP WordPress 6.8 runs on; 8.2: the last one before the plugin's minimum.
+        php: ['7.2', '7.4', '8.0', '8.2']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          tools: none
+          coverage: none
+
+      - name: Run the main file
+        run: tests/bin/old-php.sh php
+
+  integration:
+    name: WordPress ${{ matrix.wordpress }} / PHP ${{ matrix.php }}${{ matrix.debug == 'false' && ' (debug off)' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      mysql:
+        image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    strategy:
+      fail-fast: false
+      matrix:
+        wordpress: ['6.8', '6.9', '7.0', '7.1', '7.2']
+        php: ['8.3', '8.4', '8.5']
+        debug: ['true']
+        include:
+          - { wordpress: '6.8', php: '8.3', debug: 'false' }
+          - { wordpress: '7.2', php: '8.5', debug: 'false' }
+    env:
+      WP_DEBUG: ${{ matrix.debug }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, curl, libxml, mbstring, zip, pdo, mysqli, gd, intl, exif
+          coverage: none
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      # Pinned and checked, like the harness workflow does.
+      - name: Install WP-CLI
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/wp-cli"
+          mkdir -p "$bin"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 120 \
+            --output "$bin/wp" "https://github.com/wp-cli/wp-cli/releases/download/v$WP_CLI_VERSION/wp-cli-$WP_CLI_VERSION.phar"
+          echo "$WP_CLI_SHA512  $bin/wp" | sha512sum -c - > /dev/null
+          chmod +x "$bin/wp"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Restore the WordPress downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.wp-cli/cache
+          key: wp-cli-${{ runner.os }}-${{ matrix.wordpress }}
+
+      - name: Install Composer and npm dependencies
+        run: |
+          composer update --prefer-stable --prefer-dist --no-interaction --no-progress
+          npm ci --no-audit --no-fund
+
+      # WordPress goes under RUNNER_TEMP, outside the repository: no Pint, PHPStan or Pest scan reads its files.
+      - name: Install WordPress ${{ matrix.wordpress }}
+        env:
+          WP_VERSION: ${{ matrix.wordpress }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/wordpress"
+          wp core download --path="$dir" --version="$WP_VERSION" --force
+          for _ in $(seq 1 30); do
+            if php -r 'exit(@mysqli_connect("127.0.0.1", "root", "root", "wordpress", 3306) ? 0 : 1);'; then break; fi
+            sleep 2
+          done
+          wp config create --path="$dir" --dbname=wordpress --dbuser=root --dbpass=root --dbhost=127.0.0.1:3306 --skip-check --extra-php <<'PHP'
+          defined('WP_DEBUG') || define('WP_DEBUG', getenv('WP_DEBUG') !== 'false');
+          defined('WP_DEBUG_LOG') || define('WP_DEBUG_LOG', WP_DEBUG);
+          defined('WP_DEBUG_DISPLAY') || define('WP_DEBUG_DISPLAY', false);
+          defined('DISABLE_WP_CRON') || define('DISABLE_WP_CRON', true);
+          PHP
+          wp core install --path="$dir" --url=http://localhost --title=Integration --admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email
+          echo "WP_PATH=$dir" >> "$GITHUB_ENV"
+          echo "Installed WordPress $(wp core version --path="$dir") on PHP $(php -r 'echo PHP_VERSION;')"
+
+      # The plugin as a site gets it: its files and its build, in a folder outside the plugins folder, linked into it.
+      - name: Install the plugin through a symbolic link, with the test blocks
+        run: |
+          set -euo pipefail
+          tests/bin/fixture-plugin.sh "$RUNNER_TEMP/hexablock" --with-vendor
+          ln -s "$RUNNER_TEMP/hexablock" "$WP_PATH/wp-content/plugins/hexablock"
+
+      - name: Activate the plugin
+        run: |
+          set -euo pipefail
+          output=$(wp plugin activate hexablock --path="$WP_PATH" 2>&1)
+          echo "$output"
+          log="$WP_PATH/wp-content/debug.log"
+          # Errors of the plugin or of hexablock-core only: WP-CLI or an older WordPress may print deprecations of their own on a newer PHP.
+          if echo "$output" | grep -Ei 'warning|notice|deprecated|fatal' | grep -iq 'hexablock'; then echo "::error::Activation printed an error"; exit 1; fi
+          echo "$output" | grep -q "Plugin 'hexablock' activated"
+          if [ -f "$log" ] && grep -i 'hexablock' "$log"; then echo "::error::Activation logged an error of the plugin"; exit 1; fi
+
+      - name: Run the integration suite
+        env:
+          HEXABLOCK_LAYOUT: symlink
+        run: composer test:integration
+
+  bedrock:
+    name: Bedrock, WordPress ${{ matrix.wordpress }}${{ matrix.debug == 'false' && ' (debug off)' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      mysql:
+        image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    strategy:
+      fail-fast: false
+      matrix:
+        wordpress: ['6.8', '7.2']
+        debug: ['true', 'false']
+    env:
+      WP_DEBUG: ${{ matrix.debug }}
+      DB_HOST: 127.0.0.1:3306
+      DB_NAME: wordpress
+      DB_USER: root
+      DB_PASSWORD: root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          extensions: dom, curl, libxml, mbstring, zip, pdo, mysqli, gd, intl, exif
+          coverage: none
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install WP-CLI
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/wp-cli"
+          mkdir -p "$bin"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 120 \
+            --output "$bin/wp" "https://github.com/wp-cli/wp-cli/releases/download/v$WP_CLI_VERSION/wp-cli-$WP_CLI_VERSION.phar"
+          echo "$WP_CLI_SHA512  $bin/wp" | sha512sum -c - > /dev/null
+          chmod +x "$bin/wp"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Install Composer and npm dependencies
+        run: |
+          composer update --prefer-stable --prefer-dist --no-interaction --no-progress
+          npm ci --no-audit --no-fund
+
+      - name: Build a Bedrock site that requires the plugin with Composer
+        env:
+          WP_VERSION: ${{ matrix.wordpress }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 30); do
+            if php -r 'exit(@mysqli_connect("127.0.0.1", "root", "root", "wordpress", 3306) ? 0 : 1);'; then break; fi
+            sleep 2
+          done
+          tests/bin/fixture-plugin.sh "$RUNNER_TEMP/hexablock"
+          tests/bin/bedrock-site.sh "$RUNNER_TEMP/bedrock" "$RUNNER_TEMP/hexablock" "$WP_VERSION"
+          echo "WP_PATH=$RUNNER_TEMP/bedrock/web/wp" >> "$GITHUB_ENV"
+
+      - name: Run the integration suite
+        env:
+          HEXABLOCK_LAYOUT: bedrock
+        run: composer test:integration

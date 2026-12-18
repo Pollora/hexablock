@@ -1,0 +1,11 @@
+
+# Pollora harness reports
+/.harness/
+.idea/*
+vendor/*
+composer.lock
+/.phpunit.cache
+# Build tools and output: built in CI and by `npm run build` (see the README)
+/node_modules/
+/build/
+/hot

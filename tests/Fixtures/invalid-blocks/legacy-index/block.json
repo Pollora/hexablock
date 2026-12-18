@@ -1,0 +1,9 @@
+{
+    "$schema": "https://schemas.wp.org/trunk/block.json",
+    "apiVersion": 3,
+    "name": "hexablock/legacy-index",
+    "title": "Legacy block with an index.js",
+    "category": "widgets",
+    "description": "A block the collection refuses: its editor code is an index.js of its own. Tests only.",
+    "editorScript": "file:./index.js"
+}

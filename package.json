@@ -1,0 +1,20 @@
+{
+    "name": "hexablock",
+    "private": true,
+    "type": "module",
+    "license": "GPL-2.0-or-later",
+    "engines": {
+        "node": ">=20.19"
+    },
+    "scripts": {
+        "build": "node scripts/build.js",
+        "watch": "node scripts/build.js --watch",
+        "test:js": "node --test tests/js/editor-bundle.test.js tests/js/vite-guards.test.js"
+    },
+    "devDependencies": {
+        "@pollora/vite-config": "^1.1.2",
+        "@roots/vite-plugin": "^2.3.0",
+        "laravel-vite-plugin": "^3.2.1",
+        "vite": "^8.4.4"
+    }
+}
