@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Configuration of the integration suite, against a real WordPress where the plugin is installed and active (see
+    tests/Integration/bootstrap.php). Run it with `composer test:integration`, which passes test-directory=tests/Integration
+    so that Pest does not load tests/Pest.php, whose doubles of WordPress would collide with the real one.
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/Integration/bootstrap.php"
+         colors="true"
+         backupGlobals="false"
+         cacheDirectory=".phpunit.cache/integration"
+         failOnWarning="true"
+         failOnRisky="true"
+>
+    <testsuites>
+        <testsuite name="Integration">
+            <directory>tests/Integration</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

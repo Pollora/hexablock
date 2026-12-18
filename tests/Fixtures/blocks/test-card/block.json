@@ -1,0 +1,15 @@
+{
+    "$schema": "https://schemas.wp.org/trunk/block.json",
+    "apiVersion": 3,
+    "name": "hexablock/test-card",
+    "title": "HexaBlock test card",
+    "category": "widgets",
+    "description": "A block of the test suite only: never shipped.",
+    "attributes": {
+        "title": {
+            "type": "string",
+            "default": "Test card"
+        }
+    },
+    "editorScript": "hexablock-editor"
+}
