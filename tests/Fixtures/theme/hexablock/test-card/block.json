@@ -1,0 +1,8 @@
+{
+    "keywords": ["theme-kw"],
+    "attributes": {
+        "title": {
+            "default": "FromTheme"
+        }
+    }
+}

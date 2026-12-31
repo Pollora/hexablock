@@ -1,0 +1,8 @@
+/*
+Theme Name: HexaBlock test theme
+Description: A classic theme of the integration suite only, never shipped: it overrides blocks of the plugin with files of its own (hexablock/{block}/), and calls nothing of the plugin or of hexablock-core.
+Requires at least: 6.8
+Requires PHP: 8.3
+License: GPL-2.0-or-later
+Text Domain: hexablock-test-theme
+*/
